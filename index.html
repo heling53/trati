@@ -58,6 +58,7 @@ input:focus,select:focus{outline:2px solid var(--acc);outline-offset:0}
 .chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 12px;font:14px system-ui;cursor:pointer;min-height:36px}
 .chip[aria-pressed=true]{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600}
 .btn{border:0;background:var(--acc);color:var(--onacc);border-radius:14px;padding:13px;font:600 16px system-ui;width:100%;min-height:48px;cursor:pointer}
+label.btn{display:flex;align-items:center;justify-content:center;font:600 16px system-ui}
 .btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
 .btn.danger{background:transparent;color:var(--bad);border:1px solid var(--bad)}
 .hint{font-size:13px;color:var(--sub);min-height:18px}
@@ -117,12 +118,15 @@ textarea{width:100%;min-height:90px;font:13px ui-monospace,monospace;color:var(-
 </style>
   <div id="warn" class="hint err" hidden>Браузер не даёт сохранять данные: после закрытия страницы записи могут пропасть. Сделайте копию данных ниже.</div>
   <details>
-    <summary>Копия данных</summary>
+    <summary>Выгрузка и копия данных</summary>
     <div class="card f">
-      <div class="hint">Данные лежат только в браузере этого телефона. Скопируйте их и сохраните, например, в заметках — так их можно вернуть.</div>
-      <button class="btn ghost" id="copy" type="button">Скопировать данные</button>
-      <label>Вставьте сюда копию, чтобы восстановить<textarea id="restore" placeholder='{"expenses":[…]}'></textarea></label>
+      <div class="hint">Данные лежат только в браузере этого телефона. Выгрузите их в файл — откроется меню «Поделиться», где можно выбрать «Сохранить в Файлы», AirDrop или мессенджер.</div>
+      <button class="btn" id="csv" type="button">Выгрузить историю в таблицу (CSV)</button>
+      <button class="btn ghost" id="json" type="button">Сохранить копию в файл</button>
+      <label class="btn ghost" id="filel">Восстановить из файла<input id="file" type="file" accept=".json,application/json,text/plain" hidden></label>
       <div class="hint" id="rhint"></div>
+      <button class="btn ghost" id="copy" type="button">Скопировать данные как текст</button>
+      <label>Вставьте сюда копию, чтобы восстановить<textarea id="restore" placeholder='{"expenses":[…]}'></textarea></label>
       <button class="btn ghost" id="load" type="button">Восстановить из копии</button>
     </div>
   </details>
@@ -270,10 +274,35 @@ document.addEventListener("click",e=>{
 $("#copy").onclick=async()=>{const t=JSON.stringify(db);
   try{await navigator.clipboard.writeText(t);$("#rhint").textContent="Скопировано";}
   catch(e){$("#restore").value=t;$("#restore").select();$("#rhint").textContent="Выделите текст и скопируйте вручную"}};
-$("#load").onclick=()=>{try{const o=JSON.parse($("#restore").value);
+function restore(t){try{const o=JSON.parse(t);
   if(!o||!Array.isArray(o.expenses)||!Array.isArray(o.exchanges))throw 0;
   db=norm(o);toData();
-  save();render();$("#rhint").textContent="Восстановлено: "+db.expenses.length+" трат, "+db.exchanges.length+" обменов"}catch(e){$("#rhint").textContent="Не похоже на копию данных"}};
+  save();render();$("#rhint").textContent="Восстановлено: "+db.expenses.length+" трат, "+db.exchanges.length+" обменов"}catch(e){$("#rhint").textContent="Не похоже на копию данных"}}
+$("#load").onclick=()=>restore($("#restore").value);
+$("#file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  if(db.expenses.length+db.exchanges.length&&!confirm("Заменить текущие данные данными из файла?"))return;
+  restore(await f.text())};
+
+// Выгрузка в файл: на iPhone открываем меню «Поделиться» (там есть «Сохранить в Файлы»), иначе — обычное скачивание.
+async function share(name,type,text){
+  const blob=new Blob([text],{type});
+  const file=new File([blob],name,{type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});return}catch(e){if(e.name==="AbortError")return}
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);toast("Файл сохранён")}
+const stamp=()=>iso(new Date());
+const cell=v=>{const t=String(v??"");return /[",\n\r;]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};
+const num=n=>String(Math.round(n*100)/100).replace(".",",");
+function csv(){
+  const rows=[["Вид","Дата","Донги ₫","Рубли ₽","Курс ₫/₽","Тип оплаты","Категория","Заметка"]];
+  const all=[...db.expenses.map(e=>({d:e.d,r:["Трата",e.d,e.vnd,"","",e.pay||"",e.cat,e.note]})),
+             ...db.exchanges.map(x=>({d:x.d,r:["Обмен",x.d,x.vnd,x.rub,num(x.vnd/x.rub),"","",""]}))];
+  all.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0).forEach(o=>rows.push(o.r));
+  return "\ufeff"+rows.map(r=>r.map(cell).join(";")).join("\r\n")}
+$("#csv").onclick=()=>{if(!db.expenses.length&&!db.exchanges.length){toast("Пока нечего выгружать");return}share("trati-"+stamp()+".csv","text/csv",csv())};
+$("#json").onclick=()=>share("trati-backup-"+stamp()+".json","application/json",JSON.stringify(db,null,1));
 
 render();
 </script>
