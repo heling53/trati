@@ -25,7 +25,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-app
 .pair{display:flex;gap:16px;flex-wrap:wrap;color:var(--sub);font-size:13px}
 .pair b{color:var(--ink);font-weight:600}
 .bars{margin-top:14px;display:grid;gap:8px}
-.bar{display:grid;grid-template-columns:84px minmax(0,1fr) 108px;gap:10px;align-items:center;font-size:13px}
+.bar{display:grid;grid-template-columns:112px minmax(0,1fr) 100px;gap:10px;align-items:center;font-size:13px}
 .bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .bar i{display:block;height:8px;border-radius:4px;background:var(--accsoft);overflow:hidden}
 .bar i u{display:block;height:100%;background:var(--acc);border-radius:4px;text-decoration:none}
@@ -66,6 +66,7 @@ input:focus,select:focus{outline:2px solid var(--acc);outline-offset:0}
   <section id="p-spend">
     <form class="card f" id="fs" autocomplete="off">
       <label>Сумма, ₫<input id="s-amt" inputmode="numeric" placeholder="например 85 000"></label>
+      <div class="chips" id="s-pay" role="group" aria-label="Тип оплаты"></div>
       <div class="chips" id="s-chips" role="group" aria-label="Категория"></div>
       <div class="row2">
         <label>Заметка<input id="s-note" maxlength="40" placeholder="кофе, такси…"></label>
@@ -110,6 +111,7 @@ textarea{width:100%;min-height:90px;font:13px ui-monospace,monospace;color:var(-
 #sheet.on{display:flex}
 #sheet .pn{background:var(--card);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);display:grid;gap:10px;max-height:92vh;overflow:auto}
 #sheet h3{margin:0 0 2px;font-size:17px}
+.chips+.chips{border-top:1px dashed var(--line);padding-top:10px}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 #toast.on{opacity:1}
 </style>
@@ -131,8 +133,9 @@ textarea{width:100%;min-height:90px;font:13px ui-monospace,monospace;color:var(-
 <script>
 const KEY="ledger.v1";
 const CATS=["Еда","Кафе","Транспорт","Жильё","Покупки","Здоровье","Досуг","Другое"];
+const PAYS=["Наличные","Карта","Перевод"];
 const LEGACY=["Карта","Перевод"];
-const SEED={};
+const NOCAT="Без категории";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nf=new Intl.NumberFormat("ru-RU");
@@ -146,17 +149,20 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const digits=s=>Number(String(s).replace(/\D/g,""))||0;
 const group=el=>{const n=String(el.value).replace(/\D/g,"");el.value=n?nf.format(Number(n)):""};
 
-function seed(){
-  const ex=[];let i=0;
-  for(const d in SEED)for(const t of SEED[d].split(" ")){ex.push({id:"s"+(i++),d,vnd:Number(t.slice(0,-1)),cat:t.slice(-1)==="K"?"Карта":"Перевод",note:""})}
-  return {expenses:ex,exchanges:[]};
-}
+const okDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d));
+// Старые записи хранили тип оплаты (Карта/Перевод) в поле категории — переносим его в отдельное поле.
+function normE(e){const o={id:String(e.id||uid()),d:String(e.d),vnd:Math.round(Number(e.vnd)),cat:String(e.cat||NOCAT),note:String(e.note||"")};
+  if(LEGACY.includes(o.cat)){o.pay=o.cat;o.cat=NOCAT}else if(PAYS.includes(e.pay))o.pay=e.pay;return o}
+function normX(x){return {id:String(x.id||uid()),d:String(x.d),rub:Math.round(Number(x.rub)),vnd:Math.round(Number(x.vnd))}}
+function uniq(list){const seen=new Set();for(const o of list){while(seen.has(o.id))o.id=uid();seen.add(o.id)}return list}
+function norm(o){const r={expenses:o.expenses.filter(e=>e&&okDate(e.d)&&Number(e.vnd)>0).map(normE).filter(e=>e.vnd>0),exchanges:o.exchanges.filter(x=>x&&okDate(x.d)&&Number(x.rub)>0&&Number(x.vnd)>0).map(normX).filter(x=>x.rub>0&&x.vnd>0)};uniq(r.expenses);uniq(r.exchanges);return r}
 let saveOk=true;
-function read(){try{const s=localStorage.getItem(KEY);if(s){const o=JSON.parse(s);if(o&&Array.isArray(o.expenses)&&Array.isArray(o.exchanges))return o}}catch(e){}return null}
+function read(){try{const s=localStorage.getItem(KEY);if(s){const o=JSON.parse(s);if(o&&Array.isArray(o.expenses)&&Array.isArray(o.exchanges))return norm(o)}}catch(e){}return null}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db));saveOk=true}catch(e){saveOk=false}$("#warn").hidden=saveOk}
-let db=read();if(!db){db=seed();save()}else{$("#warn").hidden=true}
-const S={tab:"spend",ym:iso(new Date()).slice(0,7),cat:"Еда"};
-if(!db.expenses.some(e=>e.d.slice(0,7)===S.ym)){const last=db.expenses.map(e=>e.d).sort().pop();if(last)S.ym=last.slice(0,7)}
+let db=read()||{expenses:[],exchanges:[]};save();
+const S={tab:"spend",ym:iso(new Date()).slice(0,7)};
+function toData(){if(!db.expenses.some(e=>e.d.slice(0,7)===S.ym)){const last=db.expenses.map(e=>e.d).sort().pop();if(last)S.ym=last.slice(0,7)}}
+toData();
 
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),1600)}
 function dayLabel(d){const t=pd(d).toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"short"});return t[0].toUpperCase()+t.slice(1)}
@@ -171,24 +177,27 @@ function render(){
   const sr=db.exchanges.reduce((a,x)=>a+x.rub,0),sv=db.exchanges.reduce((a,x)=>a+x.vnd,0);
   $("#pair").innerHTML=`<span>Записей: <b>${list.length}</b></span>`+(days?`<span>В день: <b>${money(total/days)}</b></span>`:"")+(sr?`<span>Курс: <b>${rate(sv/sr)} ₫/₽</b></span>`:"");
   const by={};list.forEach(e=>by[e.cat]=(by[e.cat]||0)+e.vnd);
-  const top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  let top=Object.entries(by).sort((a,b)=>b[1]-a[1]);
+  if(top.length>5)top=[...top.slice(0,4),["Остальное",top.slice(4).reduce((a,t)=>a+t[1],0)]];
   $("#bars").innerHTML=top.map(([c,v])=>`<div class="bar"><span>${esc(c)}</span><i><u style="width:${Math.max(3,v/total*100)}%"></u></i><span>${money(v)}</span></div>`).join("");
   // spend list
   const g={};list.forEach((e,i)=>{(g[e.d]=g[e.d]||[]).push(e)});
   const keys=Object.keys(g).sort().reverse();
-  $("#spendList").innerHTML=keys.length?keys.map(d=>{const a=g[d].slice().reverse();return `<div class="day"><span>${dayLabel(d)}</span><span>${money(a.reduce((s,e)=>s+e.vnd,0))}</span></div>`+a.map(e=>`<button class="it" data-e="${e.id}"><span class="l"><b>${esc(e.cat)}</b>${e.note?`<small>${esc(e.note)}</small>`:""}</span><span class="r">${money(e.vnd)}</span></button>`).join("")}).join(""):`<div class="empty">В этом месяце записей нет</div>`;
+  $("#spendList").innerHTML=keys.length?keys.map(d=>{const a=g[d].slice().reverse();return `<div class="day"><span>${dayLabel(d)}</span><span>${money(a.reduce((s,e)=>s+e.vnd,0))}</span></div>`+a.map(e=>`<button class="it" data-e="${e.id}"><span class="l"><b>${esc(e.cat)}</b>${e.pay||e.note?`<small>${esc([e.pay,e.note].filter(Boolean).join(" · "))}</small>`:""}</span><span class="r">${money(e.vnd)}</span></button>`).join("")}).join(""):`<div class="empty">В этом месяце записей нет</div>`;
   // exchanges
   const xs=db.exchanges.slice().sort((a,b)=>a.d<b.d?1:-1);
   $("#exSum").innerHTML=xs.length?`<div class="stat"><div class="wide"><div class="lbl">Средний курс</div><div class="v">${rate(sv/sr)} ₫ за 1 ₽</div></div><div><div class="lbl">Отдал</div><div class="v">${rub(sr)}</div></div><div><div class="lbl">Получил</div><div class="v">${money(sv)}</div></div></div>`:"";
   $("#exList").innerHTML=xs.length?xs.map(x=>`<button class="it" data-x="${x.id}"><span class="l"><b>${rub(x.rub)} → ${money(x.vnd)}</b><small>${dayLabel(x.d)}</small></span><span class="r">${rate(x.vnd/x.rub)}<small>₫ за 1 ₽</small></span></button>`).join(""):`<div class="empty">Обменов пока нет</div>`;
 }
-function chips(){$("#s-chips").innerHTML=CATS.map(c=>`<button type="button" class="chip" aria-pressed="${c===S.cat}" data-c="${c}">${c}</button>`).join("")}
+const chipHTML=(list,sel)=>list.map(c=>`<button type="button" class="chip" aria-pressed="${c===sel}" data-v="${esc(c)}">${esc(c)}</button>`).join("");
+function pickable(box,list,sel){box.innerHTML=chipHTML(list,sel);box.onclick=e=>{const c=e.target.closest("[data-v]");if(c)box.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",b===c))}}
+const picked=box=>{const c=box.querySelector("[aria-pressed=true]");return c?c.dataset.v:null};
 function tab(t){S.tab=t;$("#p-spend").hidden=t!=="spend";$("#p-ex").hidden=t!=="ex";$("#t-spend").setAttribute("aria-selected",t==="spend");$("#t-ex").setAttribute("aria-selected",t==="ex")}
 function shift(n){const [y,m]=S.ym.split("-").map(Number);const d=new Date(y,m-1+n,1);S.ym=d.getFullYear()+"-"+pad(d.getMonth()+1);render()}
 
 $("#prev").onclick=()=>shift(-1);$("#next").onclick=()=>shift(1);
 $("#t-spend").onclick=()=>tab("spend");$("#t-ex").onclick=()=>tab("ex");
-$("#s-chips").onclick=e=>{const c=e.target.closest("[data-c]");if(c){S.cat=c.dataset.c;chips()}};
+pickable($("#s-pay"),PAYS,"Наличные");pickable($("#s-chips"),CATS,"Еда");
 ["#s-amt","#e-rub","#e-vnd"].forEach(s=>$(s).addEventListener("input",e=>{group(e.target);if(s!=="#s-amt")liveRate()}));
 function liveRate(){const r=digits($("#e-rub").value),v=digits($("#e-vnd").value);$("#e-hint").textContent=r&&v?`Курс: ${rate(v/r)} ₫ за 1 ₽`:"Курс посчитается сам";$("#e-hint").className="hint"}
 $("#s-date").value=$("#e-date").value=iso(new Date());
@@ -196,7 +205,7 @@ $("#s-date").value=$("#e-date").value=iso(new Date());
 $("#fs").onsubmit=e=>{e.preventDefault();
   const v=digits($("#s-amt").value),d=$("#s-date").value;
   if(!v||!d){$("#s-hint").textContent="Введите сумму и дату";$("#s-hint").className="hint err";return}
-  db.expenses.push({id:uid(),d,vnd:v,cat:S.cat,note:$("#s-note").value.trim()});save();
+  db.expenses.push({id:uid(),d,vnd:v,cat:picked($("#s-chips"))||"Другое",pay:picked($("#s-pay"))||undefined,note:$("#s-note").value.trim()});save();
   $("#s-amt").value="";$("#s-note").value="";$("#s-hint").textContent="";S.ym=d.slice(0,7);render();toast("Добавлено: "+money(v));$("#s-amt").focus()};
 $("#fe").onsubmit=e=>{e.preventDefault();
   const r=digits($("#e-rub").value),v=digits($("#e-vnd").value),d=$("#e-date").value;
@@ -207,21 +216,55 @@ $("#fe").onsubmit=e=>{e.preventDefault();
 function open(html){$("#pn").innerHTML=html;$("#sheet").classList.add("on")}
 function close(){$("#sheet").classList.remove("on")}
 $("#sheet").onclick=e=>{if(e.target.id==="sheet")close()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
+const kerr=t=>{$("#k-hint").textContent=t;$("#k-hint").className="hint err"};
+const delBtn=(arr,x)=>ev=>{if(ev.target.dataset.s){db[arr]=db[arr].filter(a=>a!==x);save();close();render();toast("Удалено")}else{ev.target.dataset.s=1;ev.target.textContent="Точно удалить?"}};
+const nextNoCat=x=>db.expenses.filter(a=>a.cat===NOCAT&&a!==x).sort((a,b)=>a.d<b.d?1:-1)[0];
+
+function editExpense(x){
+  const cs=CATS.includes(x.cat)||x.cat===NOCAT?CATS:[...CATS,x.cat];
+  const nx=nextNoCat(x),left=db.expenses.filter(a=>a.cat===NOCAT).length;
+  open(`<form class="f" id="kf" autocomplete="off"><h3>Трата</h3>${x.cat===NOCAT?`<div class="hint">Без категории: ${left}. Выберите тип и категорию.</div>`:""}
+    <label>Сумма, ₫<input id="k-amt" inputmode="numeric" value="${nf.format(x.vnd)}"></label>
+    <div class="lbl">Тип</div><div class="chips" id="k-pay" role="group" aria-label="Тип оплаты"></div>
+    <div class="lbl">Категория</div><div class="chips" id="k-cat" role="group" aria-label="Категория"></div>
+    <div class="row2"><label>Заметка<input id="k-note" maxlength="40" value="${esc(x.note)}"></label><label>Дата<input id="k-date" type="date" value="${esc(x.d)}"></label></div>
+    <div class="hint" id="k-hint"></div>
+    <button class="btn" type="submit">Сохранить</button>
+    ${nx?`<button class="btn ghost" type="button" id="k-next">Сохранить и к следующей без категории</button>`:""}
+    <button class="btn danger" type="button" id="k-del">Удалить</button>
+    <button class="btn ghost" type="button" id="k-no">Закрыть</button></form>`);
+  pickable($("#k-pay"),PAYS,x.pay);pickable($("#k-cat"),cs,x.cat);
+  $("#k-amt").oninput=ev=>group(ev.target);
+  const commit=()=>{const v=digits($("#k-amt").value),d=$("#k-date").value;
+    if(!v||!okDate(d)){kerr("Введите сумму и дату");return false}
+    const cat=picked($("#k-cat"))||x.cat,pay=picked($("#k-pay"));
+    Object.assign(x,{vnd:v,d,cat,note:$("#k-note").value.trim()});if(pay)x.pay=pay;
+    save();return true};
+  $("#kf").onsubmit=ev=>{ev.preventDefault();if(!commit())return;close();S.ym=x.d.slice(0,7);render();toast("Сохранено")};
+  if(nx)$("#k-next").onclick=()=>{if(!commit())return;const n=nextNoCat(null);S.ym=(n||x).d.slice(0,7);render();if(n)editExpense(n);else{close();toast("Все записи разобраны")}};
+  $("#k-del").onclick=delBtn("expenses",x);
+  $("#k-no").onclick=close}
+
+function editExchange(x){
+  open(`<form class="f" id="kf" autocomplete="off"><h3>Обмен</h3>
+    <div class="row2"><label>Отдал, ₽<input id="k-rub" inputmode="numeric" value="${nf.format(x.rub)}"></label><label>Получил, ₫<input id="k-vnd" inputmode="numeric" value="${nf.format(x.vnd)}"></label></div>
+    <label>Дата<input id="k-date" type="date" value="${esc(x.d)}"></label>
+    <div class="hint" id="k-hint"></div>
+    <button class="btn" type="submit">Сохранить</button>
+    <button class="btn danger" type="button" id="k-del">Удалить</button>
+    <button class="btn ghost" type="button" id="k-no">Закрыть</button></form>`);
+  $("#k-rub").oninput=$("#k-vnd").oninput=ev=>group(ev.target);
+  $("#kf").onsubmit=ev=>{ev.preventDefault();const r=digits($("#k-rub").value),v=digits($("#k-vnd").value),d=$("#k-date").value;
+    if(!r||!v||!okDate(d)){kerr("Введите рубли, донги и дату");return}
+    Object.assign(x,{rub:r,vnd:v,d});save();close();render();toast("Сохранено")};
+  $("#k-del").onclick=delBtn("exchanges",x);
+  $("#k-no").onclick=close}
+
 document.addEventListener("click",e=>{
   const be=e.target.closest("[data-e]"),bx=e.target.closest("[data-x]");
-  if(be){const x=db.expenses.find(a=>a.id===be.dataset.e);if(!x)return;
-    const cs=[...CATS,...LEGACY];if(!cs.includes(x.cat))cs.push(x.cat);
-    open(`<h3>Трата</h3><label class="lbl">Сумма, ₫<input id="k-amt" inputmode="numeric" value="${nf.format(x.vnd)}"></label><label class="lbl">Категория<select id="k-cat">${cs.map(c=>`<option${c===x.cat?" selected":""}>${esc(c)}</option>`).join("")}</select></label><label class="lbl">Заметка<input id="k-note" maxlength="40" value="${esc(x.note)}"></label><label class="lbl">Дата<input id="k-date" type="date" value="${x.d}"></label><button class="btn" id="k-ok">Сохранить</button><button class="btn danger" id="k-del">Удалить</button><button class="btn ghost" id="k-no">Закрыть</button>`);
-    $("#k-amt").oninput=ev=>group(ev.target);
-    $("#k-ok").onclick=()=>{const v=digits($("#k-amt").value),d=$("#k-date").value;if(!v||!d)return;Object.assign(x,{vnd:v,d,cat:$("#k-cat").value,note:$("#k-note").value.trim()});save();close();render()};
-    $("#k-del").onclick=ev=>{if(ev.target.dataset.s){db.expenses=db.expenses.filter(a=>a!==x);save();close();render();toast("Удалено")}else{ev.target.dataset.s=1;ev.target.textContent="Точно удалить?"}};
-    $("#k-no").onclick=close}
-  if(bx){const x=db.exchanges.find(a=>a.id===bx.dataset.x);if(!x)return;
-    open(`<h3>Обмен</h3><label class="lbl">Отдал, ₽<input id="k-rub" inputmode="numeric" value="${nf.format(x.rub)}"></label><label class="lbl">Получил, ₫<input id="k-vnd" inputmode="numeric" value="${nf.format(x.vnd)}"></label><label class="lbl">Дата<input id="k-date" type="date" value="${x.d}"></label><button class="btn" id="k-ok">Сохранить</button><button class="btn danger" id="k-del">Удалить</button><button class="btn ghost" id="k-no">Закрыть</button>`);
-    $("#k-rub").oninput=$("#k-vnd").oninput=ev=>group(ev.target);
-    $("#k-ok").onclick=()=>{const r=digits($("#k-rub").value),v=digits($("#k-vnd").value),d=$("#k-date").value;if(!r||!v||!d)return;Object.assign(x,{rub:r,vnd:v,d});save();close();render()};
-    $("#k-del").onclick=ev=>{if(ev.target.dataset.s){db.exchanges=db.exchanges.filter(a=>a!==x);save();close();render();toast("Удалено")}else{ev.target.dataset.s=1;ev.target.textContent="Точно удалить?"}};
-    $("#k-no").onclick=close}
+  if(be){const x=db.expenses.find(a=>a.id===be.dataset.e);if(x)editExpense(x)}
+  if(bx){const x=db.exchanges.find(a=>a.id===bx.dataset.x);if(x)editExchange(x)}
 });
 
 $("#copy").onclick=async()=>{const t=JSON.stringify(db);
@@ -229,10 +272,10 @@ $("#copy").onclick=async()=>{const t=JSON.stringify(db);
   catch(e){$("#restore").value=t;$("#restore").select();$("#rhint").textContent="Выделите текст и скопируйте вручную"}};
 $("#load").onclick=()=>{try{const o=JSON.parse($("#restore").value);
   if(!o||!Array.isArray(o.expenses)||!Array.isArray(o.exchanges))throw 0;
-  db={expenses:o.expenses.filter(e=>e&&e.d&&e.vnd>0).map(e=>({id:e.id||uid(),d:String(e.d),vnd:Number(e.vnd),cat:String(e.cat||"Другое"),note:String(e.note||"")})),exchanges:o.exchanges.filter(x=>x&&x.d&&x.rub>0&&x.vnd>0).map(x=>({id:x.id||uid(),d:String(x.d),rub:Number(x.rub),vnd:Number(x.vnd)}))};
+  db=norm(o);toData();
   save();render();$("#rhint").textContent="Восстановлено: "+db.expenses.length+" трат, "+db.exchanges.length+" обменов"}catch(e){$("#rhint").textContent="Не похоже на копию данных"}};
 
-chips();render();
+render();
 </script>
 </body>
 </html>
