@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Траты и обмен</title>
+<meta name="claude:search" content="Личный учёт финансов для телефона: записывайте траты в донгах по категориям и фиксируйте обмен рублей на донги, страница сама считает курс обмена и средний курс. Данные хранятся в браузере телефона, есть копия данных. Светлая и тёмная тема, спокойный бирюзовый акцент. Похоже на простой трекер расходов и журнал обмена валюты.">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14181f;--sub:#667085;--line:#e4e8ee;--acc:#0f766e;--accsoft:#0f766e1a;--onacc:#fff;--bad:#b42318;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#121419;--card:#1b1e26;--ink:#f1f3f6;--sub:#9aa3b2;--line:#2a2f3a;--acc:#5eead4;--accsoft:#5eead426;--onacc:#06201c;--bad:#fda29b}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"SF Pro Text",sans-serif;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 32px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:560px;margin:0 auto;padding:12px 16px}
+.mnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.mnav b{font-size:17px;text-transform:capitalize}
+.ib{width:40px;height:40px;border-radius:12px;border:0;background:var(--card);color:var(--ink);font-size:20px;cursor:pointer}
+.hero{background:var(--card);border-radius:20px;padding:18px 18px 16px;border:1px solid var(--line)}
+.lbl{font-size:13px;color:var(--sub)}
+.big{font-size:34px;font-weight:700;letter-spacing:-.5px;margin:2px 0 4px;font-variant-numeric:tabular-nums}
+.pair{display:flex;gap:16px;flex-wrap:wrap;color:var(--sub);font-size:13px}
+.pair b{color:var(--ink);font-weight:600}
+.bars{margin-top:14px;display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:96px 1fr auto;gap:10px;align-items:center;font-size:13px}
+.bar i{display:block;height:8px;border-radius:4px;background:var(--accsoft);overflow:hidden}
+.bar i u{display:block;height:100%;background:var(--acc);border-radius:4px;text-decoration:none}
+.bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--line);border-radius:12px;padding:3px;margin:14px 0}
+.tabs button{border:0;border-radius:10px;padding:10px;font:600 15px system-ui;background:transparent;color:var(--sub);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--ink)}
+</style>
+<div class="wrap">
+  <div class="mnav"><button class="ib" id="prev" aria-label="Прошлый месяц">‹</button><b id="mlabel"></b><button class="ib" id="next" aria-label="Следующий месяц">›</button></div>
+  <div class="hero">
+    <div class="lbl">Потрачено за месяц</div>
+    <div class="big" id="total">0 ₫</div>
+    <div class="pair" id="pair"></div>
+    <div class="bars" id="bars"></div>
+  </div>
+  <div class="tabs" role="tablist"><button role="tab" id="t-spend" aria-selected="true">Траты</button><button role="tab" id="t-ex" aria-selected="false">Обмен</button></div>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:14px}
+.f{display:grid;gap:10px}
+.f label{font-size:13px;color:var(--sub);display:grid;gap:4px}
+input,select{width:100%;font:16px system-ui;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:46px}
+input:focus,select:focus{outline:2px solid var(--acc);outline-offset:0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 12px;font:14px system-ui;cursor:pointer;min-height:36px}
+.chip[aria-pressed=true]{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600}
+.btn{border:0;background:var(--acc);color:var(--onacc);border-radius:14px;padding:13px;font:600 16px system-ui;width:100%;min-height:48px;cursor:pointer}
+.btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+.hint{font-size:13px;color:var(--sub);min-height:18px}
+.err{color:var(--bad)}
+</style>
+  <section id="p-spend">
+    <form class="card f" id="fs" autocomplete="off">
+      <label>Сумма, ₫<input id="s-amt" inputmode="numeric" placeholder="например 85 000"></label>
+      <div class="chips" id="s-chips" role="group" aria-label="Категория"></div>
+      <div class="row2">
+        <label>Заметка<input id="s-note" maxlength="40" placeholder="кофе, такси…"></label>
+        <label>Дата<input id="s-date" type="date"></label>
+      </div>
+      <div class="hint" id="s-hint"></div>
+      <button class="btn" type="submit">Добавить трату</button>
+    </form>
+    <div id="spendList"></div>
+  </section>
+
+  <section id="p-ex" hidden>
+    <form class="card f" id="fe" autocomplete="off">
+      <div class="row2">
+        <label>Отдал, ₽<input id="e-rub" inputmode="numeric" placeholder="39 438"></label>
+        <label>Получил, ₫<input id="e-vnd" inputmode="numeric" placeholder="12 187 268"></label>
+      </div>
+      <label>Дата<input id="e-date" type="date"></label>
+      <div class="hint" id="e-hint">Курс посчитается сам</div>
+      <button class="btn" type="submit">Записать обмен</button>
+    </form>
+    <div id="exSum"></div>
+    <div id="exList"></div>
+  </section>
+
+<style>
+.day{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);margin:16px 4px 6px;text-transform:capitalize}
+.it{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:12px 14px;margin-bottom:6px;border-radius:14px;font:inherit;cursor:pointer;min-height:52px}
+.it .l{min-width:0}.it .l b{display:block;font-weight:600}.it .l small{display:block;color:var(--sub);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .r{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;text-align:right}
+.it .r small{display:block;color:var(--sub);font-weight:400;font-size:13px}
+.empty{text-align:center;color:var(--sub);padding:28px 8px}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.stat div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .wide{grid-column:1/-1;background:var(--accsoft);border-color:transparent}
+.stat .wide .v{font-size:28px;color:var(--acc)}
+details{margin-top:24px}
+summary{cursor:pointer;color:var(--sub);font-size:14px;padding:8px 4px}
+textarea{width:100%;min-height:90px;font:13px ui-monospace,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px}
+#sheet{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;justify-content:center;z-index:5}
+#sheet.on{display:flex}
+#sheet .pn{background:var(--card);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);display:grid;gap:10px;max-height:92vh;overflow:auto}
+#sheet h3{margin:0 0 2px;font-size:17px}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
+#toast.on{opacity:1}
+</style>
+  <div id="warn" class="hint err" hidden>Браузер не даёт сохранять данные: после закрытия страницы записи могут пропасть. Сделайте копию данных ниже.</div>
+  <details>
+    <summary>Копия данных</summary>
+    <div class="card f">
+      <div class="hint">Данные лежат только в браузере этого телефона. Скопируйте их и сохраните, например, в заметках — так их можно вернуть.</div>
+      <button class="btn ghost" id="copy" type="button">Скопировать данные</button>
+      <label>Вставьте сюда копию, чтобы восстановить<textarea id="restore" placeholder='{"expenses":[…]}'></textarea></label>
+      <div class="hint" id="rhint"></div>
+      <button class="btn ghost" id="load" type="button">Восстановить из копии</button>
+    </div>
+  </details>
+</div>
+<div id="sheet"><div class="pn" id="pn"></div></div>
+<div id="toast"></div>
+
+<script>
+const KEY="ledger.v1";
+const CATS=["Еда","Кафе","Транспорт","Жильё","Покупки","Здоровье","Досуг","Другое"];
+const LEGACY=["Карта","Перевод"];
+const SEED={};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nf=new Intl.NumberFormat("ru-RU");
+const money=n=>nf.format(Math.round(n))+" ₫";
+const rub=n=>nf.format(Math.round(n))+" ₽";
+const rate=r=>r.toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pad=n=>String(n).padStart(2,"0");
+const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const pd=s=>{const[a,b,c]=s.split("-").map(Number);return new Date(a,b-1,c)};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const digits=s=>Number(String(s).replace(/\D/g,""))||0;
+const group=el=>{const n=String(el.value).replace(/\D/g,"");el.value=n?nf.format(Number(n)):""};
+
+function seed(){
+  const ex=[];let i=0;
+  for(const d in SEED)for(const t of SEED[d].split(" ")){ex.push({id:"s"+(i++),d,vnd:Number(t.slice(0,-1)),cat:t.slice(-1)==="K"?"Карта":"Перевод",note:""})}
+  return {expenses:ex,exchanges:[]};
+}
+let saveOk=true;
+function read(){try{const s=localStorage.getItem(KEY);if(s){const o=JSON.parse(s);if(o&&Array.isArray(o.expenses)&&Array.isArray(o.exchanges))return o}}catch(e){}return null}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db));saveOk=true}catch(e){saveOk=false}$("#warn").hidden=saveOk}
+let db=read();if(!db){db=seed();save()}else{$("#warn").hidden=true}
+const S={tab:"spend",ym:iso(new Date()).slice(0,7),cat:"Еда"};
+if(!db.expenses.some(e=>e.d.slice(0,7)===S.ym)){const last=db.expenses.map(e=>e.d).sort().pop();if(last)S.ym=last.slice(0,7)}
+
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),1600)}
+function dayLabel(d){return pd(d).toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"short"})}
+
+function render(){
+  const [y,m]=S.ym.split("-").map(Number);
+  $("#mlabel").textContent=new Date(y,m-1,1).toLocaleDateString("ru-RU",{month:"long",year:"numeric"});
+  const list=db.expenses.filter(e=>e.d.slice(0,7)===S.ym);
+  const total=list.reduce((a,e)=>a+e.vnd,0);
+  $("#total").textContent=money(total);
+  const days=new Set(list.map(e=>e.d)).size;
+  const sr=db.exchanges.reduce((a,x)=>a+x.rub,0),sv=db.exchanges.reduce((a,x)=>a+x.vnd,0);
+  $("#pair").innerHTML=`<span>Записей: <b>${list.length}</b></span>`+(days?`<span>В день: <b>${money(total/days)}</b></span>`:"")+(sr?`<span>Курс: <b>${rate(sv/sr)} ₫/₽</b></span>`:"");
+  const by={};list.forEach(e=>by[e.cat]=(by[e.cat]||0)+e.vnd);
+  const top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  $("#bars").innerHTML=top.map(([c,v])=>`<div class="bar"><span>${esc(c)}</span><i><u style="width:${Math.max(3,v/total*100)}%"></u></i><span>${money(v)}</span></div>`).join("");
+  // spend list
+  const g={};list.forEach((e,i)=>{(g[e.d]=g[e.d]||[]).push(e)});
+  const keys=Object.keys(g).sort().reverse();
+  $("#spendList").innerHTML=keys.length?keys.map(d=>{const a=g[d].slice().reverse();return `<div class="day"><span>${dayLabel(d)}</span><span>${money(a.reduce((s,e)=>s+e.vnd,0))}</span></div>`+a.map(e=>`<button class="it" data-e="${e.id}"><span class="l"><b>${esc(e.cat)}</b>${e.note?`<small>${esc(e.note)}</small>`:""}</span><span class="r">${money(e.vnd)}</span></button>`).join("")}).join(""):`<div class="empty">В этом месяце записей нет</div>`;
+  // exchanges
+  const xs=db.exchanges.slice().sort((a,b)=>a.d<b.d?1:-1);
+  $("#exSum").innerHTML=xs.length?`<div class="stat"><div class="wide"><div class="lbl">Средний курс</div><div class="v">${rate(sv/sr)} ₫ за 1 ₽</div></div><div><div class="lbl">Отдал</div><div class="v">${rub(sr)}</div></div><div><div class="lbl">Получил</div><div class="v">${money(sv)}</div></div></div>`:"";
+  $("#exList").innerHTML=xs.length?xs.map(x=>`<button class="it" data-x="${x.id}"><span class="l"><b>${rub(x.rub)} → ${money(x.vnd)}</b><small>${dayLabel(x.d)}</small></span><span class="r">${rate(x.vnd/x.rub)}<small>₫ за 1 ₽</small></span></button>`).join(""):`<div class="empty">Обменов пока нет</div>`;
+}
+function chips(){$("#s-chips").innerHTML=CATS.map(c=>`<button type="button" class="chip" aria-pressed="${c===S.cat}" data-c="${c}">${c}</button>`).join("")}
+function tab(t){S.tab=t;$("#p-spend").hidden=t!=="spend";$("#p-ex").hidden=t!=="ex";$("#t-spend").setAttribute("aria-selected",t==="spend");$("#t-ex").setAttribute("aria-selected",t==="ex")}
+function shift(n){const [y,m]=S.ym.split("-").map(Number);const d=new Date(y,m-1+n,1);S.ym=d.getFullYear()+"-"+pad(d.getMonth()+1);render()}
+
+$("#prev").onclick=()=>shift(-1);$("#next").onclick=()=>shift(1);
+$("#t-spend").onclick=()=>tab("spend");$("#t-ex").onclick=()=>tab("ex");
+$("#s-chips").onclick=e=>{const c=e.target.closest("[data-c]");if(c){S.cat=c.dataset.c;chips()}};
+["#s-amt","#e-rub","#e-vnd"].forEach(s=>$(s).addEventListener("input",e=>{group(e.target);if(s!=="#s-amt")liveRate()}));
+function liveRate(){const r=digits($("#e-rub").value),v=digits($("#e-vnd").value);$("#e-hint").textContent=r&&v?`Курс: ${rate(v/r)} ₫ за 1 ₽`:"Курс посчитается сам";$("#e-hint").className="hint"}
+$("#s-date").value=$("#e-date").value=iso(new Date());
+
+$("#fs").onsubmit=e=>{e.preventDefault();
+  const v=digits($("#s-amt").value),d=$("#s-date").value;
+  if(!v||!d){$("#s-hint").textContent="Введите сумму и дату";$("#s-hint").className="hint err";return}
+  db.expenses.push({id:uid(),d,vnd:v,cat:S.cat,note:$("#s-note").value.trim()});save();
+  $("#s-amt").value="";$("#s-note").value="";$("#s-hint").textContent="";S.ym=d.slice(0,7);render();toast("Добавлено: "+money(v));$("#s-amt").focus()};
+$("#fe").onsubmit=e=>{e.preventDefault();
+  const r=digits($("#e-rub").value),v=digits($("#e-vnd").value),d=$("#e-date").value;
+  if(!r||!v||!d){$("#e-hint").textContent="Введите рубли, донги и дату";$("#e-hint").className="hint err";return}
+  db.exchanges.push({id:uid(),d,rub:r,vnd:v});save();
+  $("#e-rub").value=$("#e-vnd").value="";liveRate();render();toast("Курс: "+rate(v/r)+" ₫/₽")};
+
+function open(html){$("#pn").innerHTML=html;$("#sheet").classList.add("on")}
+function close(){$("#sheet").classList.remove("on")}
+$("#sheet").onclick=e=>{if(e.target.id==="sheet")close()};
+document.addEventListener("click",e=>{
+  const be=e.target.closest("[data-e]"),bx=e.target.closest("[data-x]");
+  if(be){const x=db.expenses.find(a=>a.id===be.dataset.e);if(!x)return;
+    const cs=[...CATS,...LEGACY];if(!cs.includes(x.cat))cs.push(x.cat);
+    open(`<h3>Трата</h3><label class="lbl">Сумма, ₫<input id="k-amt" inputmode="numeric" value="${nf.format(x.vnd)}"></label><label class="lbl">Категория<select id="k-cat">${cs.map(c=>`<option${c===x.cat?" selected":""}>${esc(c)}</option>`).join("")}</select></label><label class="lbl">Заметка<input id="k-note" maxlength="40" value="${esc(x.note)}"></label><label class="lbl">Дата<input id="k-date" type="date" value="${x.d}"></label><button class="btn" id="k-ok">Сохранить</button><button class="btn danger" id="k-del">Удалить</button><button class="btn ghost" id="k-no">Закрыть</button>`);
+    $("#k-amt").oninput=ev=>group(ev.target);
+    $("#k-ok").onclick=()=>{const v=digits($("#k-amt").value),d=$("#k-date").value;if(!v||!d)return;Object.assign(x,{vnd:v,d,cat:$("#k-cat").value,note:$("#k-note").value.trim()});save();close();render()};
+    $("#k-del").onclick=ev=>{if(ev.target.dataset.s){db.expenses=db.expenses.filter(a=>a!==x);save();close();render();toast("Удалено")}else{ev.target.dataset.s=1;ev.target.textContent="Точно удалить?"}};
+    $("#k-no").onclick=close}
+  if(bx){const x=db.exchanges.find(a=>a.id===bx.dataset.x);if(!x)return;
+    open(`<h3>Обмен</h3><label class="lbl">Отдал, ₽<input id="k-rub" inputmode="numeric" value="${nf.format(x.rub)}"></label><label class="lbl">Получил, ₫<input id="k-vnd" inputmode="numeric" value="${nf.format(x.vnd)}"></label><label class="lbl">Дата<input id="k-date" type="date" value="${x.d}"></label><button class="btn" id="k-ok">Сохранить</button><button class="btn danger" id="k-del">Удалить</button><button class="btn ghost" id="k-no">Закрыть</button>`);
+    $("#k-rub").oninput=$("#k-vnd").oninput=ev=>group(ev.target);
+    $("#k-ok").onclick=()=>{const r=digits($("#k-rub").value),v=digits($("#k-vnd").value),d=$("#k-date").value;if(!r||!v||!d)return;Object.assign(x,{rub:r,vnd:v,d});save();close();render()};
+    $("#k-del").onclick=ev=>{if(ev.target.dataset.s){db.exchanges=db.exchanges.filter(a=>a!==x);save();close();render();toast("Удалено")}else{ev.target.dataset.s=1;ev.target.textContent="Точно удалить?"}};
+    $("#k-no").onclick=close}
+});
+
+$("#copy").onclick=async()=>{const t=JSON.stringify(db);
+  try{await navigator.clipboard.writeText(t);$("#rhint").textContent="Скопировано";}
+  catch(e){$("#restore").value=t;$("#restore").select();$("#rhint").textContent="Выделите текст и скопируйте вручную"}};
+$("#load").onclick=()=>{try{const o=JSON.parse($("#restore").value);
+  if(!o||!Array.isArray(o.expenses)||!Array.isArray(o.exchanges))throw 0;
+  db={expenses:o.expenses.filter(e=>e&&e.d&&e.vnd>0).map(e=>({id:e.id||uid(),d:String(e.d),vnd:Number(e.vnd),cat:String(e.cat||"Другое"),note:String(e.note||"")})),exchanges:o.exchanges.filter(x=>x&&x.d&&x.rub>0&&x.vnd>0).map(x=>({id:x.id||uid(),d:String(x.d),rub:Number(x.rub),vnd:Number(x.vnd)}))};
+  save();render();$("#rhint").textContent="Восстановлено: "+db.expenses.length+" трат, "+db.exchanges.length+" обменов"}catch(e){$("#rhint").textContent="Не похоже на копию данных"}};
+
+chips();render();
+</script>
+</body>
+</html>
