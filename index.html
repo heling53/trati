@@ -227,12 +227,17 @@ function render(){
   // exchanges
   const xs=db.exchanges.slice().sort((a,b)=>a.d<b.d?1:-1);
   $("#exSum").innerHTML=xs.length?`<div class="stat"><div class="wide"><div class="lbl">Средний курс</div><div class="v">${rate(sv/sr)} ₫ за 1 ₽</div></div><div><div class="lbl">Отдал</div><div class="v">${rub(sr)}</div></div><div><div class="lbl">Получил</div><div class="v">${money(sv)}</div></div></div>`:"";
-  // rubles
+  // rubles: свои рублёвые траты + рубли, отданные в обмен (берутся из вкладки «Обмен», не дублируются)
   const rl=db.rubles.filter(x=>x.d.slice(0,7)===S.ym),rt=rl.reduce((a,x)=>a+x.rub,0);
-  const rby={};rl.forEach(x=>rby[x.cat]=(rby[x.cat]||0)+x.rub);
-  $("#rSum").innerHTML=`<div class="lbl">Траты в рублях за ${esc(MLnom(S.ym))}</div><div class="big">${rub(rt)}</div>`+(rl.length?`<div class="bars">${Object.entries(rby).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="bar"><span>${esc(c)}</span><i><u style="width:${Math.max(3,v/rt*100)}%"></u></i><span>${rub(v)}</span></div>`).join("")}</div>`:"");
-  const rg={};rl.forEach(x=>(rg[x.d]=rg[x.d]||[]).push(x));
-  $("#rubList").innerHTML=Object.keys(rg).length?Object.keys(rg).sort().reverse().map(d=>{const a=rg[d].slice().reverse();return `<div class="day"><span>${dayLabel(d)}</span><span>${rub(a.reduce((s,x)=>s+x.rub,0))}</span></div>`+a.map(x=>`<button class="it" data-r="${x.id}"><span class="l"><b>${esc(x.cat)}</b>${x.note?`<small>${esc(x.note)}</small>`:""}</span><span class="r">${rub(x.rub)}</span></button>`).join("")}).join(""):`<div class="empty">В этом месяце трат в рублях нет</div>`;
+  const rx=db.exchanges.filter(x=>x.d.slice(0,7)===S.ym),rxt=rx.reduce((a,x)=>a+x.rub,0),rall=rt+rxt;
+  const rby={};rl.forEach(x=>rby[x.cat]=(rby[x.cat]||0)+x.rub);if(rxt)rby["Обмен"]=rxt;
+  $("#rSum").innerHTML=`<div class="lbl">Ушло рублей за ${esc(MLnom(S.ym))}</div><div class="big">${rub(rall)}</div>`
+    +(rxt&&rt?`<div class="pair"><span>Обмен: <b>${rub(rxt)}</b></span><span>Другие дела: <b>${rub(rt)}</b></span></div>`:"")
+    +(rall?`<div class="bars">${Object.entries(rby).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="bar"><span>${esc(c)}</span><i><u style="width:${Math.max(3,v/rall*100)}%"></u></i><span>${rub(v)}</span></div>`).join("")}</div>`:"");
+  const rg={};[...rx.map(x=>({x,ex:1})),...rl.map(x=>({x}))].forEach(o=>(rg[o.x.d]=rg[o.x.d]||[]).push(o));
+  const rItem=({x,ex})=>ex?`<button class="it" data-x="${x.id}"><span class="l"><b>Обмен</b><small>→ ${money(x.vnd)} · курс ${rate(x.vnd/x.rub)}</small></span><span class="r">${rub(x.rub)}</span></button>`
+    :`<button class="it" data-r="${x.id}"><span class="l"><b>${esc(x.cat)}</b>${x.note?`<small>${esc(x.note)}</small>`:""}</span><span class="r">${rub(x.rub)}</span></button>`;
+  $("#rubList").innerHTML=Object.keys(rg).length?Object.keys(rg).sort().reverse().map(d=>{const a=rg[d].slice().reverse();return `<div class="day"><span>${dayLabel(d)}</span><span>${rub(a.reduce((s,o)=>s+o.x.rub,0))}</span></div>`+a.map(rItem).join("")}).join(""):`<div class="empty">В этом месяце рубли не тратились</div>`;
   $("#exList").innerHTML=xs.length?xs.map(x=>`<button class="it" data-x="${x.id}"><span class="l"><b>${rub(x.rub)} → ${money(x.vnd)}</b><small>${dayLabel(x.d)}</small></span><span class="r">${rate(x.vnd/x.rub)}<small>₫ за 1 ₽</small></span></button>`).join(""):`<div class="empty">Обменов пока нет</div>`;
 }
 const chipHTML=(list,sel)=>list.map(c=>`<button type="button" class="chip" aria-pressed="${c===sel}" data-v="${esc(c)}">${esc(c)}</button>`).join("");
