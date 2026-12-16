@@ -22,6 +22,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-app
 .hero{background:var(--card);border-radius:20px;padding:18px 18px 16px;border:1px solid var(--line)}
 .lbl{font-size:13px;color:var(--sub)}
 .big{font-size:34px;font-weight:700;letter-spacing:-.5px;margin:2px 0 4px;font-variant-numeric:tabular-nums}
+.rubl{font-size:15px;color:var(--sub);margin:-2px 0 8px;font-variant-numeric:tabular-nums}
+.rubl b{color:var(--ink);font-weight:600}
+.rubl:empty{display:none}
+.bar span:last-child small{display:block;color:var(--sub);font-size:12px}
 .pair{display:flex;gap:16px;flex-wrap:wrap;color:var(--sub);font-size:13px}
 .pair b{color:var(--ink);font-weight:600}
 .bars{margin-top:14px;display:grid;gap:8px}
@@ -39,6 +43,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-app
   <div class="hero">
     <div class="lbl">Потрачено за месяц</div>
     <div class="big" id="total">0 ₫</div>
+    <div class="rubl" id="rubl"></div>
     <div class="pair" id="pair"></div>
     <div class="bars" id="bars"></div>
   </div>
@@ -171,23 +176,35 @@ toData();
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),1600)}
 function dayLabel(d){const t=pd(d).toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"short"});return t[0].toUpperCase()+t.slice(1)}
 
+const MLgen=ym=>{const[y,m]=ym.split("-").map(Number);return new Date(y,m-1,15).toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"}).replace(/^\d+\s*/,"").replace(/\s*г\.$/,"")};
+// Курс месяца: взвешенный (все донги ÷ все рубли за месяц). Нет обменов — последний месяц с обменами до него,
+// а если раньше обменов не было — первый месяц с обменами после.
+function monthRate(ym){
+  const by={};db.exchanges.forEach(x=>{const k=x.d.slice(0,7);const o=by[k]=by[k]||{r:0,v:0};o.r+=x.rub;o.v+=x.vnd});
+  const ks=Object.keys(by).sort();if(!ks.length)return null;
+  const k=by[ym]?ym:(ks.filter(k=>k<ym).pop()||ks.find(k=>k>ym));
+  return {ym:k,rate:by[k].v/by[k].r}}
+const toRub=(v,R)=>{const n=v/R.rate;return n>0&&n<1?"< 1 ₽":"≈ "+rub(n)};
+
 function render(){
   const [y,m]=S.ym.split("-").map(Number);
   const ml=new Date(y,m-1,1).toLocaleDateString("ru-RU",{month:"long",year:"numeric"}).replace(/\s*г\.$/,"");$("#mlabel").textContent=ml[0].toUpperCase()+ml.slice(1);
   const list=db.expenses.filter(e=>e.d.slice(0,7)===S.ym);
   const total=list.reduce((a,e)=>a+e.vnd,0);
   $("#total").textContent=money(total);
+  const R=monthRate(S.ym);
+  $("#rubl").innerHTML=R&&total?`<b>${toRub(total,R)}</b> `+(R.ym===S.ym?`по курсу ${rate(R.rate)} ₫/₽`:`по курсу ${esc(MLgen(R.ym))} — ${rate(R.rate)} ₫/₽`):"";
   const days=new Set(list.map(e=>e.d)).size;
   const sr=db.exchanges.reduce((a,x)=>a+x.rub,0),sv=db.exchanges.reduce((a,x)=>a+x.vnd,0);
-  $("#pair").innerHTML=`<span>Записей: <b>${list.length}</b></span>`+(days?`<span>В день: <b>${money(total/days)}</b></span>`:"")+(sr?`<span>Курс: <b>${rate(sv/sr)} ₫/₽</b></span>`:"");
+  $("#pair").innerHTML=`<span>Записей: <b>${list.length}</b></span>`+(days?`<span>В день: <b>${money(total/days)}</b></span>`:"");
   const by={};list.forEach(e=>by[e.cat]=(by[e.cat]||0)+e.vnd);
   let top=Object.entries(by).sort((a,b)=>b[1]-a[1]);
   if(top.length>5)top=[...top.slice(0,4),["Остальное",top.slice(4).reduce((a,t)=>a+t[1],0)]];
-  $("#bars").innerHTML=top.map(([c,v])=>`<div class="bar"><span>${esc(c)}</span><i><u style="width:${Math.max(3,v/total*100)}%"></u></i><span>${money(v)}</span></div>`).join("");
+  $("#bars").innerHTML=top.map(([c,v])=>`<div class="bar"><span>${esc(c)}</span><i><u style="width:${Math.max(3,v/total*100)}%"></u></i><span>${money(v)}${R?`<small>${toRub(v,R)}</small>`:""}</span></div>`).join("");
   // spend list
   const g={};list.forEach((e,i)=>{(g[e.d]=g[e.d]||[]).push(e)});
   const keys=Object.keys(g).sort().reverse();
-  $("#spendList").innerHTML=keys.length?keys.map(d=>{const a=g[d].slice().reverse();return `<div class="day"><span>${dayLabel(d)}</span><span>${money(a.reduce((s,e)=>s+e.vnd,0))}</span></div>`+a.map(e=>`<button class="it" data-e="${e.id}"><span class="l"><b>${esc(e.cat)}</b>${e.pay||e.note?`<small>${esc([e.pay,e.note].filter(Boolean).join(" · "))}</small>`:""}</span><span class="r">${money(e.vnd)}</span></button>`).join("")}).join(""):`<div class="empty">В этом месяце записей нет</div>`;
+  $("#spendList").innerHTML=keys.length?keys.map(d=>{const a=g[d].slice().reverse();return `<div class="day"><span>${dayLabel(d)}</span><span>${(t=>money(t)+(R?" · "+toRub(t,R):""))(a.reduce((s,e)=>s+e.vnd,0))}</span></div>`+a.map(e=>`<button class="it" data-e="${e.id}"><span class="l"><b>${esc(e.cat)}</b>${e.pay||e.note?`<small>${esc([e.pay,e.note].filter(Boolean).join(" · "))}</small>`:""}</span><span class="r">${money(e.vnd)}${R?`<small>${toRub(e.vnd,R)}</small>`:""}</span></button>`).join("")}).join(""):`<div class="empty">В этом месяце записей нет</div>`;
   // exchanges
   const xs=db.exchanges.slice().sort((a,b)=>a.d<b.d?1:-1);
   $("#exSum").innerHTML=xs.length?`<div class="stat"><div class="wide"><div class="lbl">Средний курс</div><div class="v">${rate(sv/sr)} ₫ за 1 ₽</div></div><div><div class="lbl">Отдал</div><div class="v">${rub(sr)}</div></div><div><div class="lbl">Получил</div><div class="v">${money(sv)}</div></div></div>`:"";
