@@ -182,7 +182,7 @@ const group=el=>{const n=String(el.value).replace(/\D/g,"");el.value=n?nf.format
 
 const okDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d));
 // Старые записи хранили тип оплаты (Карта/Перевод) в поле категории — переносим его в отдельное поле.
-// back: что вернули по этой трате (поделили счёт, частичный возврат) — [{a:сумма,n:заметка}]
+// back: что вернули по этой трате (любой возврат части денег) — [{a:сумма,n:заметка}]
 const normB=b=>Array.isArray(b)?b.filter(x=>x&&Number(x.a)>0).map(x=>({a:Math.round(Number(x.a)),n:String(x.n||"").slice(0,30)})):[];
 const bsum=o=>(o.back||[]).reduce((s,b)=>s+b.a,0);
 const cost=e=>e.vnd-bsum(e),rcost=x=>x.rub-bsum(x);
@@ -298,11 +298,11 @@ const kerr=t=>{$("#k-hint").textContent=t;$("#k-hint").className="hint err"};
 const delBtn=(arr,x)=>ev=>{if(ev.target.dataset.s){db[arr]=db[arr].filter(a=>a!==x);save();close();render();toast("Удалено")}else{ev.target.dataset.s=1;ev.target.textContent="Точно удалить?"}};
 const nextNoCat=x=>db.expenses.filter(a=>a.cat===NOCAT&&a!==x).sort((a,b)=>a.d<b.d?1:-1)[0];
 
-// Блок «Вернули / поделили счёт» в окне траты. Пусто — только кнопка; строки: сумма + кто/за что.
-const backHTML=`<div class="f" id="k-bk" style="gap:8px"><div class="lbl" id="k-bl" hidden>Вернули / поделили счёт</div><div class="f" id="k-backs" style="gap:8px"></div><button type="button" class="btn ghost" id="k-addb">+ Вернули часть / поделили счёт</button><div class="hint" id="k-net"></div></div>`;
+// Блок «Вернули» в окне траты. Пусто — только кнопка; строки: сумма + заметка.
+const backHTML=`<div class="f" id="k-bk" style="gap:8px"><div class="lbl" id="k-bl" hidden>Вернули</div><div class="f" id="k-backs" style="gap:8px"></div><button type="button" class="btn ghost" id="k-addb">+ Вернули часть</button><div class="hint" id="k-net"></div></div>`;
 function wireBacks(x,fmt){
   const box=$("#k-backs");
-  const row=b=>{const d=document.createElement("div");d.className="brow";d.innerHTML=`<input class="b-a" inputmode="numeric" placeholder="сумма" aria-label="Сколько вернули" value="${b?nf.format(b.a):""}"><input class="b-n" maxlength="30" placeholder="кто / за что" aria-label="Кто вернул" value="${esc(b?b.n:"")}"><button type="button" class="ib" aria-label="Убрать">×</button>`;box.appendChild(d);return d};
+  const row=b=>{const d=document.createElement("div");d.className="brow";d.innerHTML=`<input class="b-a" inputmode="numeric" placeholder="сумма" aria-label="Сколько вернули" value="${b?nf.format(b.a):""}"><input class="b-n" maxlength="30" placeholder="заметка" aria-label="Заметка к возврату" value="${esc(b?b.n:"")}"><button type="button" class="ib" aria-label="Убрать">×</button>`;box.appendChild(d);return d};
   const read=()=>[...box.querySelectorAll(".brow")].map(d=>({a:digits(d.querySelector(".b-a").value),n:d.querySelector(".b-n").value.trim()})).filter(b=>b.a>0);
   const net=()=>{const v=digits($("#k-amt").value),bs=read(),s=bs.reduce((t,b)=>t+b.a,0);$("#k-bl").hidden=!box.children.length;
     $("#k-net").textContent=s?`Итого стоило: ${fmt(Math.max(0,v-s))} — вернули ${fmt(s)}`:"";$("#k-net").className=s>v?"hint err":"hint"};
