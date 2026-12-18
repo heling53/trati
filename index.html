@@ -77,7 +77,7 @@ label.btn{display:flex;align-items:center;justify-content:center;font:600 16px s
   <section id="p-spend">
     <form class="card f" id="fs" autocomplete="off">
       <label>Сумма, ₫<input id="s-amt" inputmode="numeric" placeholder="например 85 000"></label>
-      <div class="chips" id="s-pay" role="group" aria-label="Тип оплаты"></div>
+      <div class="chips" id="s-pay" role="group" aria-label="Как платили"></div>
       <div class="chips" id="s-chips" role="group" aria-label="Категория"></div>
       <div class="row2">
         <label>Заметка<input id="s-note" maxlength="40" placeholder="кофе, такси…"></label>
@@ -113,7 +113,7 @@ label.btn{display:flex;align-items:center;justify-content:center;font:600 16px s
         <label>Дата<input id="r-date" type="date"></label>
       </div>
       <div class="hint" id="r-hint"></div>
-      <button class="btn" type="submit">Добавить трату в рублях</button>
+      <button class="btn" type="submit">Добавить трату</button>
     </form>
     <div id="rubList"></div>
   </section>
@@ -227,7 +227,7 @@ function render(){
   $("#rubl").innerHTML=R&&total?`<b>${toRub(Math.abs(total),R)}</b> `+(R.ym===S.ym?`по курсу ${rate(R.rate)} ₫/₽`:`по курсу ${esc(MLgen(R.ym))} — ${rate(R.rate)} ₫/₽`):"";
   const spentList=list.filter(e=>e.cat!==INC),days=new Set(spentList.map(e=>e.d)).size;
   const sr=db.exchanges.reduce((a,x)=>a+x.rub,0),sv=db.exchanges.reduce((a,x)=>a+x.vnd,0);
-  $("#pair").innerHTML=(gotV?`<span>Потратил: <b>${money(spent)}</b></span><span>Пришло: <b style="color:var(--acc)">+${money(gotV)}</b></span>`:`<span>Записей: <b>${list.length}</b></span>`)+(days?`<span>В день: <b>${money(spent/days)}</b></span>`:"");
+  $("#pair").innerHTML=(gotV?`<span>Траты: <b>${money(spent)}</b></span><span>Пришло: <b style="color:var(--acc)">+${money(gotV)}</b></span>`:`<span>Записей: <b>${list.length}</b></span>`)+(days?`<span>В день: <b>${money(spent/days)}</b></span>`:"");
   const by={};spentList.forEach(e=>by[e.cat]=(by[e.cat]||0)+cost(e));
   let top=Object.entries(by).sort((a,b)=>b[1]-a[1]);
   if(top.length>5)top=[...top.slice(0,4),["Остальное",top.slice(4).reduce((a,t)=>a+t[1],0)]];
@@ -236,7 +236,7 @@ function render(){
   const g={};list.forEach(e=>{(g[e.d]=g[e.d]||[]).push(e)});
   const keys=Object.keys(g).sort().reverse();
   const dayV=a=>{const inc=a.some(e=>e.cat===INC),n=a.reduce((s,e)=>s+(e.cat===INC?-e.vnd:cost(e)),0);return (inc&&n<0?"+":inc&&n>0?"−":"")+money(Math.abs(n))+(R&&n?" · "+toRub(Math.abs(n),R):"")};
-  const eItem=e=>{const inc=e.cat===INC;return `<button class="it" data-e="${e.id}"><span class="l"><b>${esc(e.cat)}</b>${e.pay||e.note?`<small>${esc([e.pay,e.note].filter(Boolean).join(" · "))}</small>`:""}</span><span class="r${inc?" inc":""}">${inc?"+":""}${money(inc?e.vnd:cost(e))}${e.back?`<small>из ${money(e.vnd)}</small>`:""}${R?`<small>${toRub(inc?e.vnd:cost(e),R)}</small>`:""}</span></button>`};
+  const eItem=e=>{const inc=e.cat===INC;return `<button class="it" data-e="${e.id}"><span class="l"><b>${esc(e.cat)}</b>${e.pay||e.note?`<small>${esc([e.pay,e.note].filter(Boolean).join(" · "))}</small>`:""}</span><span class="r${inc?" inc":""}">${inc?"+":""}${money(inc?e.vnd:cost(e))}${e.back?`<small>вернули ${money(bsum(e))}</small>`:""}${R?`<small>${toRub(inc?e.vnd:cost(e),R)}</small>`:""}</span></button>`};
   $("#spendList").innerHTML=keys.length?keys.map(d=>{const a=g[d].slice().reverse();return `<div class="day"><span>${dayLabel(d)}</span><span>${dayV(a)}</span></div>`+a.map(eItem).join("")}).join(""):`<div class="empty">В этом месяце записей нет</div>`;
   // exchanges
   const xs=db.exchanges.slice().sort((a,b)=>a.d<b.d?1:-1);
@@ -245,13 +245,14 @@ function render(){
   const rl=db.rubles.filter(x=>x.d.slice(0,7)===S.ym),rt=rl.filter(x=>x.cat!==INC).reduce((a,x)=>a+rcost(x),0),rin=rl.filter(x=>x.cat===INC).reduce((a,x)=>a+x.rub,0);
   const rx=db.exchanges.filter(x=>x.d.slice(0,7)===S.ym),rxt=rx.reduce((a,x)=>a+x.rub,0),rout=rt+rxt,rnet=rout-rin;
   const rby={};rl.forEach(x=>{if(x.cat!==INC)rby[x.cat]=(rby[x.cat]||0)+rcost(x)});if(rxt)rby["Обмен"]=rxt;
-  const parts=[rxt&&rt?`<span>Обмен: <b>${rub(rxt)}</b></span><span>Другие дела: <b>${rub(rt)}</b></span>`:rin&&rout?`<span>Потратил: <b>${rub(rout)}</b></span>`:"",rin?`<span>Пришло: <b style="color:var(--acc)">+${rub(rin)}</b></span>`:""].join("");
+  const parts=[[rxt,"Обмен",rub(rxt)],[rt,"Траты",rub(rt)],[rin,"Пришло",`+${rub(rin)}`]].filter(p=>p[0]);
+  const partsH=parts.length>1?parts.map(([,l,v])=>`<span>${l}: <b${l==="Пришло"?' style="color:var(--acc)"':""}>${v}</b></span>`).join(""):"";
   $("#rSum").innerHTML=(rnet>=0?`<div class="lbl">Ушло рублей за ${esc(MLnom(S.ym))}</div><div class="big">${rub(rnet)}</div>`:`<div class="lbl">Пришло больше, чем ушло, за ${esc(MLnom(S.ym))}</div><div class="big" style="color:var(--acc)">+${rub(-rnet)}</div>`)
-    +(parts?`<div class="pair">${parts}</div>`:"")
+    +(partsH?`<div class="pair">${partsH}</div>`:"")
     +(rout?`<div class="bars">${Object.entries(rby).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="bar"><span>${esc(c)}</span><i><u style="width:${Math.max(3,v/rout*100)}%"></u></i><span>${rub(v)}</span></div>`).join("")}</div>`:"");
   const rg={};[...rx.map(x=>({x,ex:1})),...rl.map(x=>({x}))].forEach(o=>(rg[o.x.d]=rg[o.x.d]||[]).push(o));
   const rItem=({x,ex})=>ex?`<button class="it" data-x="${x.id}"><span class="l"><b>Обмен</b><small>→ ${money(x.vnd)} · курс ${rate(x.vnd/x.rub)}</small></span><span class="r">${rub(x.rub)}</span></button>`
-    :`<button class="it" data-r="${x.id}"><span class="l"><b>${esc(x.cat)}</b>${x.note?`<small>${esc(x.note)}</small>`:""}</span><span class="r${x.cat===INC?" inc":""}">${x.cat===INC?"+":""}${rub(x.cat===INC?x.rub:rcost(x))}${x.back&&x.cat!==INC?`<small>из ${rub(x.rub)}</small>`:""}</span></button>`;
+    :`<button class="it" data-r="${x.id}"><span class="l"><b>${esc(x.cat)}</b>${x.note?`<small>${esc(x.note)}</small>`:""}</span><span class="r${x.cat===INC?" inc":""}">${x.cat===INC?"+":""}${rub(x.cat===INC?x.rub:rcost(x))}${x.back&&x.cat!==INC?`<small>вернули ${rub(bsum(x))}</small>`:""}</span></button>`;
   const dayR=a=>{const inc=a.some(o=>!o.ex&&o.x.cat===INC);const amt=o=>o.ex?o.x.rub:rcost(o.x);if(!inc)return rub(a.reduce((s,o)=>s+amt(o),0));const n=a.reduce((s,o)=>s+(!o.ex&&o.x.cat===INC?o.x.rub:-amt(o)),0);return (n>0?"+":n<0?"−":"")+rub(Math.abs(n))};
   $("#rubList").innerHTML=Object.keys(rg).length?Object.keys(rg).sort().reverse().map(d=>{const a=rg[d].slice().reverse();return `<div class="day"><span>${dayLabel(d)}</span><span>${dayR(a)}</span></div>`+a.map(rItem).join("")}).join(""):`<div class="empty">В этом месяце записей в рублях нет</div>`;
   $("#exList").innerHTML=xs.length?xs.map(x=>`<button class="it" data-x="${x.id}"><span class="l"><b>${rub(x.rub)} → ${money(x.vnd)}</b><small>${dayLabel(x.d)}</small></span><span class="r">${rate(x.vnd/x.rub)}<small>₫ за 1 ₽</small></span></button>`).join(""):`<div class="empty">Обменов пока нет</div>`;
@@ -265,10 +266,10 @@ function shift(n){const [y,m]=S.ym.split("-").map(Number);const d=new Date(y,m-1
 $("#prev").onclick=()=>shift(-1);$("#next").onclick=()=>shift(1);
 $("#t-spend").onclick=()=>tab("spend");$("#t-ex").onclick=()=>tab("ex");$("#t-rub").onclick=()=>tab("rub");
 pickable($("#r-chips"),RCATS,"Связь");
-const rBtn=()=>{$("#fr .btn").textContent=picked($("#r-chips"))===INC?"Записать: пришло":"Добавить трату в рублях"};
+const rBtn=()=>{$("#fr .btn").textContent=picked($("#r-chips"))===INC?"Добавить поступление":"Добавить трату"};
 $("#r-chips").addEventListener("click",rBtn);
 pickable($("#s-pay"),PAYS,"Перевод");pickable($("#s-chips"),CATS,"Еда");
-const sBtn=()=>{$("#fs .btn").textContent=picked($("#s-chips"))===INC?"Записать: пришло":"Добавить трату"};
+const sBtn=()=>{$("#fs .btn").textContent=picked($("#s-chips"))===INC?"Добавить поступление":"Добавить трату"};
 $("#s-chips").addEventListener("click",sBtn);
 ["#s-amt","#r-amt","#e-rub","#e-vnd"].forEach(s=>$(s).addEventListener("input",e=>{group(e.target);if(s[1]==="e")liveRate()}));
 function liveRate(){const r=digits($("#e-rub").value),v=digits($("#e-vnd").value);$("#e-hint").textContent=r&&v?`Курс: ${rate(v/r)} ₫ за 1 ₽`:"Курс посчитается сам";$("#e-hint").className="hint"}
@@ -278,12 +279,12 @@ $("#fs").onsubmit=e=>{e.preventDefault();
   const v=digits($("#s-amt").value),d=$("#s-date").value;
   if(!v||!d){$("#s-hint").textContent="Введите сумму и дату";$("#s-hint").className="hint err";return}
   db.expenses.push({id:uid(),d,vnd:v,cat:picked($("#s-chips"))||"Другое",pay:picked($("#s-pay"))||undefined,note:$("#s-note").value.trim()});save();
-  $("#s-amt").value="";$("#s-note").value="";$("#s-hint").textContent="";S.ym=d.slice(0,7);render();toast(picked($("#s-chips"))===INC?"Пришло: +"+money(v):"Добавлено: "+money(v));$("#s-amt").focus()};
+  $("#s-amt").value="";$("#s-note").value="";$("#s-hint").textContent="";S.ym=d.slice(0,7);render();toast(picked($("#s-chips"))===INC?"Добавлено поступление: +"+money(v):"Добавлено: "+money(v));$("#s-amt").focus()};
 $("#fr").onsubmit=e=>{e.preventDefault();
   const v=digits($("#r-amt").value),d=$("#r-date").value;
   if(!v||!okDate(d)){$("#r-hint").textContent="Введите сумму и дату";$("#r-hint").className="hint err";return}
   db.rubles.push({id:uid(),d,rub:v,cat:picked($("#r-chips"))||"Другое",note:$("#r-note").value.trim()});save();
-  $("#r-amt").value="";$("#r-note").value="";$("#r-hint").textContent="";S.ym=d.slice(0,7);render();toast(picked($("#r-chips"))===INC?"Пришло: +"+rub(v):"Добавлено: "+rub(v))};
+  $("#r-amt").value="";$("#r-note").value="";$("#r-hint").textContent="";S.ym=d.slice(0,7);render();toast(picked($("#r-chips"))===INC?"Добавлено поступление: +"+rub(v):"Добавлено: "+rub(v))};
 $("#fe").onsubmit=e=>{e.preventDefault();
   const r=digits($("#e-rub").value),v=digits($("#e-vnd").value),d=$("#e-date").value;
   if(!r||!v||!d){$("#e-hint").textContent="Введите рубли, донги и дату";$("#e-hint").className="hint err";return}
@@ -305,7 +306,7 @@ function wireBacks(x,fmt){
   const row=b=>{const d=document.createElement("div");d.className="brow";d.innerHTML=`<input class="b-a" inputmode="numeric" placeholder="сумма" aria-label="Сколько вернули" value="${b?nf.format(b.a):""}"><input class="b-n" maxlength="30" placeholder="заметка" aria-label="Заметка к возврату" value="${esc(b?b.n:"")}"><button type="button" class="ib" aria-label="Убрать">×</button>`;box.appendChild(d);return d};
   const read=()=>[...box.querySelectorAll(".brow")].map(d=>({a:digits(d.querySelector(".b-a").value),n:d.querySelector(".b-n").value.trim()})).filter(b=>b.a>0);
   const net=()=>{const v=digits($("#k-amt").value),bs=read(),s=bs.reduce((t,b)=>t+b.a,0);$("#k-bl").hidden=!box.children.length;
-    $("#k-net").textContent=s?`Итого стоило: ${fmt(Math.max(0,v-s))} — вернули ${fmt(s)}`:"";$("#k-net").className=s>v?"hint err":"hint"};
+    $("#k-net").textContent=s?`С учётом возврата трата — ${fmt(Math.max(0,v-s))}`:"";$("#k-net").className=s>v?"hint err":"hint"};
   (x.back||[]).forEach(row);
   $("#k-addb").onclick=()=>{row().querySelector(".b-a").focus();net()};
   box.oninput=e=>{if(e.target.classList.contains("b-a"))group(e.target);net()};
@@ -317,15 +318,15 @@ const setBack=(x,bs)=>{if(bs.length)x.back=bs;else delete x.back};
 function editExpense(x){
   const cs=CATS.includes(x.cat)||x.cat===NOCAT?CATS:[...CATS,x.cat];
   const nx=nextNoCat(x),left=db.expenses.filter(a=>a.cat===NOCAT).length;
-  open(`<form class="f" id="kf" autocomplete="off"><h3>${x.cat===INC?"Пришло":"Трата"}</h3>${x.cat===NOCAT?`<div class="hint">Без категории: ${left}. Выберите тип и категорию.</div>`:""}
+  open(`<form class="f" id="kf" autocomplete="off"><h3>${x.cat===INC?"Поступление":"Трата"}</h3>${x.cat===NOCAT?`<div class="hint">Без категории ещё ${left}. Выберите, как платили, и категорию.</div>`:""}
     <label>Сумма, ₫<input id="k-amt" inputmode="numeric" value="${nf.format(x.vnd)}"></label>
     ${x.cat===INC?"":backHTML}
-    <div class="lbl">Тип</div><div class="chips" id="k-pay" role="group" aria-label="Тип оплаты"></div>
+    <div class="lbl">Как платили</div><div class="chips" id="k-pay" role="group" aria-label="Как платили"></div>
     <div class="lbl">Категория</div><div class="chips" id="k-cat" role="group" aria-label="Категория"></div>
     <div class="row2"><label>Заметка<input id="k-note" maxlength="40" value="${esc(x.note)}"></label><label>Дата<input id="k-date" type="date" value="${esc(x.d)}"></label></div>
     <div class="hint" id="k-hint"></div>
     <button class="btn" type="submit">Сохранить</button>
-    ${nx?`<button class="btn ghost" type="button" id="k-next">Сохранить и к следующей без категории</button>`:""}
+    ${nx?`<button class="btn ghost" type="button" id="k-next">Сохранить и открыть следующую</button>`:""}
     <button class="btn danger" type="button" id="k-del">Удалить</button>
     <button class="btn ghost" type="button" id="k-no">Закрыть</button></form>`);
   pickable($("#k-pay"),PAYS,x.pay);pickable($("#k-cat"),cs,x.cat);
@@ -333,7 +334,7 @@ function editExpense(x){
   const backs=x.cat===INC?()=>[]:wireBacks(x,money);
   const commit=()=>{const v=digits($("#k-amt").value),d=$("#k-date").value;
     if(!v||!okDate(d)){kerr("Введите сумму и дату");return false}
-    const bs=backs();if(bs.reduce((t,b)=>t+b.a,0)>v){kerr("Вернули больше, чем потратили");return false}
+    const bs=backs();if(bs.reduce((t,b)=>t+b.a,0)>v){kerr("Вернули больше, чем стоила трата");return false}
     const cat=picked($("#k-cat"))||x.cat,pay=picked($("#k-pay"));
     Object.assign(x,{vnd:v,d,cat,note:$("#k-note").value.trim()});if(pay)x.pay=pay;setBack(x,cat===INC?[]:bs);
     save();return true};
@@ -359,7 +360,7 @@ function editExchange(x){
 
 function editRuble(x){
   const cs=RCATS.includes(x.cat)?RCATS:[...RCATS,x.cat];
-  open(`<form class="f" id="kf" autocomplete="off"><h3>Запись в рублях</h3>
+  open(`<form class="f" id="kf" autocomplete="off"><h3>${x.cat===INC?"Поступление в рублях":"Трата в рублях"}</h3>
     <label>Сумма, ₽<input id="k-amt" inputmode="numeric" value="${nf.format(x.rub)}"></label>
     ${x.cat===INC?"":backHTML}
     <div class="lbl">Категория</div><div class="chips" id="k-cat" role="group" aria-label="Категория"></div>
@@ -373,7 +374,7 @@ function editRuble(x){
   const backs=x.cat===INC?()=>[]:wireBacks(x,rub);
   $("#kf").onsubmit=ev=>{ev.preventDefault();const v=digits($("#k-amt").value),d=$("#k-date").value;
     if(!v||!okDate(d)){kerr("Введите сумму и дату");return}
-    const bs=backs();if(bs.reduce((t,b)=>t+b.a,0)>v){kerr("Вернули больше, чем потратили");return}
+    const bs=backs();if(bs.reduce((t,b)=>t+b.a,0)>v){kerr("Вернули больше, чем стоила трата");return}
     const cat=picked($("#k-cat"))||x.cat;
     Object.assign(x,{rub:v,d,cat,note:$("#k-note").value.trim()});setBack(x,cat===INC?[]:bs);save();close();S.ym=d.slice(0,7);render();toast("Сохранено")};
   $("#k-del").onclick=delBtn("rubles",x);
@@ -393,7 +394,7 @@ $("#copy").onclick=async()=>{const t=JSON.stringify(db);
 function restore(t){try{const o=JSON.parse(t);
   if(!o||!Array.isArray(o.expenses)||!Array.isArray(o.exchanges))throw 0;
   db=norm(o);toData();
-  save();render();$("#rhint").textContent="Восстановлено: "+db.expenses.length+" трат, "+db.exchanges.length+" обменов, "+db.rubles.length+" трат в рублях"}catch(e){$("#rhint").textContent="Не похоже на копию данных"}}
+  save();render();$("#rhint").textContent=`Восстановлено. Записей в донгах: ${db.expenses.length}, обменов: ${db.exchanges.length}, записей в рублях: ${db.rubles.length}`}catch(e){$("#rhint").textContent="Не похоже на копию данных"}}
 $("#load").onclick=()=>restore($("#restore").value);
 $("#file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   if(db.expenses.length+db.exchanges.length+db.rubles.length&&!confirm("Заменить текущие данные данными из файла?"))return;
@@ -412,10 +413,10 @@ const stamp=()=>iso(new Date());
 const cell=v=>{const t=String(v??"");return /[",\n\r;]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};
 const num=n=>String(Math.round(n*100)/100).replace(".",",");
 function csv(){
-  const rows=[["Вид","Дата","Донги ₫","Рубли ₽","Курс ₫/₽","Тип оплаты","Категория","Заметка","Вернули"]];
-  const all=[...db.expenses.map(e=>({d:e.d,r:[e.cat===INC?"Пришло в донгах":"Трата",e.d,e.vnd,"","",e.pay||"",e.cat,e.note,e.back?bsum(e):""]})),
+  const rows=[["Вид","Дата","Донги ₫","Рубли ₽","Курс ₫/₽","Как платили","Категория","Заметка","Вернули"]];
+  const all=[...db.expenses.map(e=>({d:e.d,r:[e.cat===INC?"Поступление в донгах":"Трата",e.d,e.vnd,"","",e.pay||"",e.cat,e.note,e.back?bsum(e):""]})),
              ...db.exchanges.map(x=>({d:x.d,r:["Обмен",x.d,x.vnd,x.rub,num(x.vnd/x.rub),"","",""]})),
-             ...db.rubles.map(x=>({d:x.d,r:[x.cat===INC?"Пришло в рублях":"Трата в рублях",x.d,"",x.rub,"","",x.cat,x.note,x.back?bsum(x):""]}))];
+             ...db.rubles.map(x=>({d:x.d,r:[x.cat===INC?"Поступление в рублях":"Трата в рублях",x.d,"",x.rub,"","",x.cat,x.note,x.back?bsum(x):""]}))];
   all.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0).forEach(o=>rows.push(o.r));
   return "\ufeff"+rows.map(r=>r.map(cell).join(";")).join("\r\n")}
 $("#csv").onclick=()=>{if(!db.expenses.length&&!db.exchanges.length&&!db.rubles.length){toast("Пока нечего выгружать");return}share("trati-"+stamp()+".csv","text/csv",csv())};
